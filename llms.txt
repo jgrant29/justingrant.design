@@ -11,6 +11,7 @@ LinkedIn: https://www.linkedin.com/in/justgrant5/
 - [Mozilla Common Voice: Spontaneous Speech recording flow](https://justingrant.design/common-voice.html)
 - [hrsimple.com: employment law library and subscriptions](https://justingrant.design/hrsimple.html)
 - [McGraw Hill ALEKS: teacher dashboard research](https://justingrant.design/aleks.html)
+- [Afterpaper: open research you can build](https://justingrant.design/afterpaper.html): a concept prototype I designed and built, live at https://jgrant29.github.io/afterpaper/
 - [Side projects](https://justingrant.design/side-projects.html)
 
 ## More

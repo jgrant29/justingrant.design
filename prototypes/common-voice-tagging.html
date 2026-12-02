@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code-switching tagging prototype · Justin Grant</title>
+<meta name="description" content="A working prototype of the final Spontaneous Speech code-switching tagging design for Mozilla Common Voice.">
+<meta name="robots" content="noindex">
+<style>
+:root {
+  --bg:#f5f5f4; --card:#ffffff; --band:#efeeec; --line:#dcdad6; --text:#1d1d1d; --muted:#5d5d5a;
+  --blue:#1f6feb; --blue-soft:#e8f0fd; --teal:#3ec6b5;
+  --en:#fbd3d3; --en-line:#e58e8e; --en-ink:#7a2222;
+  --es:#d3e3fb; --es-line:#6f9fe0; --es-ink:#183f7a;
+  --sel:#cfe0f7; --focus:#1f6feb;
+  --sans:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Open Sans", "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; }
+body { background:var(--bg); color:var(--text); font:400 15px/1.5 var(--sans); }
+button { font:inherit; color:inherit; cursor:pointer; }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+.badge { position:fixed; top:10px; right:12px; z-index:30; font-size:12px; color:var(--muted); background:rgba(255,255,255,.92); border:1px solid var(--line); border-radius:999px; padding:3px 10px; }
+.app { display:grid; grid-template-columns:264px minmax(0, 1fr); gap:28px; padding:52px 24px 24px; max-width:1220px; margin:0 auto; align-items:start; }
+
+/* Left column */
+.side { display:grid; gap:12px; }
+.lang { display:flex; align-items:center; gap:10px; width:100%; padding:12px 14px; background:var(--card); border:1px solid #b9b7b2; border-radius:4px; text-align:left; }
+.lang svg { flex:none; }
+.lang span { flex:1; font-size:15px; }
+.guide { background:var(--band); border:1px solid var(--line); border-radius:4px; padding:14px 18px 18px; }
+.guide-h { display:flex; justify-content:space-between; align-items:center; width:100%; background:none; border:0; padding:4px 0; font-size:15px; }
+.guide-h svg { transition:transform .2s; }
+.guide-h[aria-expanded="false"] svg { transform:rotate(180deg); }
+.guide ul { margin:10px 0 0; padding-left:20px; color:#3d3d3b; font-size:14px; display:grid; gap:10px; }
+.guide ul[hidden] { display:none; }
+.guide kbd, .keys kbd { font:600 12px/1 var(--sans); border:1px solid #b9b7b2; border-bottom-width:2px; border-radius:4px; padding:2px 6px; background:#fff; }
+
+/* Main card */
+.card { background:var(--card); border:1px solid var(--line); border-radius:4px; box-shadow:0 1px 3px rgba(0,0,0,.06); overflow:hidden; }
+.player { position:relative; display:grid; grid-template-columns:auto auto auto minmax(0, 1fr) auto auto; align-items:center; gap:14px; padding:14px 20px; background:linear-gradient(180deg, #f7f7f6 0%, #f0efed 100%); border-bottom:1px solid var(--line); overflow:hidden; }
+.player::before { content:""; position:absolute; inset:auto -10% -40px -10%; height:70px; background:radial-gradient(60% 100% at 30% 100%, #e6e4e0 0%, transparent 70%), radial-gradient(50% 100% at 80% 100%, #e9e7e3 0%, transparent 70%); pointer-events:none; }
+.ibtn { position:relative; display:grid; place-items:center; width:36px; height:36px; border:0; background:none; border-radius:50%; color:#4a4a48; }
+.ibtn:hover { background:rgba(0,0,0,.05); }
+.play { width:52px; height:52px; border:2px solid var(--blue); background:#fff; color:var(--blue); box-shadow:0 0 0 4px var(--blue-soft); }
+.play:hover { background:#fff; }
+.track { position:relative; background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 14px 10px; min-width:0; }
+.track .t { text-align:center; font-weight:600; font-size:14px; letter-spacing:.02em; }
+.track .q { text-align:center; font-size:13px; color:#3d3d3b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.track .times { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; margin-top:4px; }
+.bar { height:5px; background:#e3e2df; border-radius:3px; overflow:hidden; margin-top:2px; cursor:pointer; }
+.bar i { display:block; height:100%; width:0; background:linear-gradient(90deg, var(--blue), var(--teal)); }
+.vol { position:absolute; top:8px; right:12px; display:flex; align-items:center; gap:4px; color:var(--muted); }
+.vol input { width:54px; accent-color:#777; }
+
+.instr { display:flex; align-items:center; gap:14px; padding:12px 24px; background:var(--band); border-bottom:1px solid var(--line); font-style:italic; font-size:14px; }
+.instr .dot { width:20px; height:20px; border-radius:50%; background:var(--blue); flex:none; }
+.instr b { font-weight:700; }
+
+.stage { position:relative; padding:26px 24px 16px; min-height:300px; display:flex; flex-direction:column; }
+.transcript { font-size:17px; line-height:2.15; max-width:72ch; outline:none; border-radius:4px; user-select:none; -webkit-user-select:none; touch-action:pan-y; }
+.transcript:focus-visible { box-shadow:0 0 0 2px var(--focus); }
+.w, .sp { padding:3px 0; border-radius:0; }
+.w { cursor:text; }
+.w.t-en, .sp.t-en { background:var(--en); }
+.w.t-es, .sp.t-es { background:var(--es); }
+.w.first { border-top-left-radius:4px; border-bottom-left-radius:4px; padding-left:3px; margin-left:-3px; }
+.w.last { border-top-right-radius:4px; border-bottom-right-radius:4px; padding-right:3px; margin-right:-3px; }
+.w.sel, .sp.sel { background:var(--sel); box-shadow:inset 0 -2px 0 var(--blue); }
+.w.caret { outline:2px solid var(--focus); outline-offset:1px; border-radius:3px; }
+.transcript:not(:focus-visible) .w.caret { outline:none; }
+
+.key { margin-top:auto; display:flex; justify-content:flex-end; gap:22px; padding-top:28px; font-size:14px; }
+.key span { display:inline-flex; align-items:center; gap:8px; }
+.key i { width:16px; height:16px; border-radius:2px; display:inline-block; }
+
+/* Popup */
+.pop { position:absolute; z-index:20; width:232px; background:#fff; border:1px solid #cfcdc9; border-radius:4px; box-shadow:0 6px 18px rgba(0,0,0,.14); padding:8px 14px 14px; }
+.pop[hidden] { display:none; }
+.pop-top { display:flex; justify-content:space-between; align-items:center; color:#8a8986; }
+.pop-top .x { border:0; background:none; width:24px; height:24px; display:grid; place-items:center; border-radius:50%; color:#6d6c69; }
+.pop p { margin:2px 0 10px; font-size:13px; }
+.pills { display:flex; gap:12px; flex-wrap:wrap; }
+.pill { min-width:92px; padding:7px 16px; border-radius:999px; font-size:13px; border:1.5px solid; background:#fff; }
+.pill.en { background:var(--en); border-color:var(--en-line); color:var(--en-ink); }
+.pill.es { background:var(--es); border-color:var(--es-line); color:var(--es-ink); }
+.pill[aria-pressed="true"] { box-shadow:0 0 0 3px rgba(0,0,0,.08); font-weight:700; }
+.pill:hover { filter:brightness(.97); }
+.remove { margin-top:10px; border:0; background:none; padding:0; font-size:13px; text-decoration:underline; color:#5d5d5a; }
+.remove[hidden] { display:none; }
+
+.foot { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:22px 32px; background:var(--band); border-top:1px solid var(--line); flex-wrap:wrap; }
+.agree { display:inline-flex; align-items:center; gap:12px; font-size:14px; cursor:pointer; }
+.agree input { width:18px; height:18px; accent-color:#333; margin:0; }
+.submit-wrap { display:flex; align-items:center; gap:16px; }
+.hint { font-size:13px; color:var(--muted); }
+.submit { min-width:196px; padding:16px 30px; border-radius:999px; border:0; background:#8b8b8b; color:#fff; font-weight:600; letter-spacing:.12em; font-size:15px; box-shadow:0 2px 4px rgba(0,0,0,.15); }
+.submit:not([aria-disabled="true"]) { background:#2b2b2b; }
+.submit[aria-disabled="true"] { cursor:not-allowed; }
+
+.below { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; margin-top:16px; }
+.pillbtn { display:inline-flex; align-items:center; gap:12px; padding:14px 24px; background:#fff; border:1px solid var(--line); border-radius:999px; font-size:15px; }
+.round { width:56px; height:56px; padding:0; justify-content:center; }
+
+/* Done state */
+.done { padding:36px 32px; display:grid; gap:14px; }
+.done[hidden] { display:none; }
+.done h2 { margin:0; font-size:22px; display:flex; align-items:center; gap:10px; }
+.done .counts { display:flex; flex-wrap:wrap; gap:10px 22px; font-size:14px; color:var(--muted); }
+.done .counts b { color:var(--text); }
+.done .transcript { pointer-events:none; }
+.done .again { justify-self:start; padding:12px 22px; border-radius:999px; border:1.5px solid #2b2b2b; background:#fff; font-weight:600; }
+
+/* Shortcuts dialog and toast */
+.keys { position:fixed; right:24px; bottom:96px; z-index:25; width:290px; background:#fff; border:1px solid var(--line); border-radius:6px; box-shadow:0 10px 30px rgba(0,0,0,.15); padding:16px 18px; }
+.keys[hidden] { display:none; }
+.keys h2 { margin:0 0 10px; font-size:15px; }
+.keys dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:8px 12px; font-size:14px; align-items:center; }
+.keys dd { margin:0; }
+.toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:40; background:#1d1d1d; color:#fff; padding:10px 16px; border-radius:6px; font-size:14px; max-width:90vw; }
+.toast[hidden] { display:none; }
+
+@media (max-width: 1100px) { .vol { display:none; } }
+@media (max-width: 860px) {
+  .app { grid-template-columns:1fr; gap:16px; padding:44px 12px 16px; }
+  .player { grid-template-columns:auto auto auto minmax(0, 1fr); padding:12px; gap:8px; }
+  .player .flag, .player .skip { display:none; }
+  .vol { display:none; }
+  .instr { padding:10px 14px; }
+  .stage { padding:18px 14px 12px; min-height:240px; }
+  .transcript { font-size:16px; }
+  .foot { padding:16px 14px; }
+  .submit-wrap { width:100%; justify-content:space-between; }
+  .submit { min-width:0; flex:1; }
+  .pillbtn span { display:none; }
+  .pillbtn.req span { display:inline; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<p class="badge">Prototype · audio is simulated · nothing is saved</p>
+
+<div class="app">
+  <aside class="side" aria-label="Language and guidelines">
+    <button class="lang" type="button" data-toast="In the live site this switches the interface language.">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg>
+      <span>English</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <section class="guide">
+      <button class="guide-h" id="guideBtn" type="button" aria-expanded="true" aria-controls="guideBody">Guidelines
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <ul id="guideBody">
+        <li>Listen to the clip, then read the transcript.</li>
+        <li>Highlight a word, phrase or sentence, then pick its language.</li>
+        <li>Click a tagged phrase to change or remove its tag.</li>
+        <li>On a keyboard: <kbd>←</kbd> <kbd>→</kbd> move, <kbd>Shift</kbd> + arrows select, <kbd>1</kbd> English, <kbd>2</kbd> Spanish, <kbd>Delete</kbd> removes a tag.</li>
+      </ul>
+    </section>
+  </aside>
+
+  <main class="card" id="card">
+    <div class="player">
+      <button class="ibtn" id="back5" type="button" aria-label="Back 5 seconds"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" stroke-linecap="round"/><path d="M4 4v4h4" stroke-linecap="round" stroke-linejoin="round"/><text x="12" y="15.5" font-size="8" text-anchor="middle" fill="currentColor" stroke="none" font-family="Arial">5</text></svg></button>
+      <button class="ibtn play" id="play" type="button" aria-label="Play clip" aria-pressed="false"><svg id="playIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 5l11 7-11 7z" stroke-linejoin="round"/></svg></button>
+      <button class="ibtn" id="fwd5" type="button" aria-label="Forward 5 seconds"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" stroke-linecap="round"/><path d="M20 4v4h-4" stroke-linecap="round" stroke-linejoin="round"/><text x="12" y="15.5" font-size="8" text-anchor="middle" fill="currentColor" stroke="none" font-family="Arial">5</text></svg></button>
+      <div class="track">
+        <div class="t">Question answered</div>
+        <div class="q">“What are your plans for the weekend?”</div>
+        <div class="times"><span id="cur">0:00</span><span id="left">-2:16</span></div>
+        <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Clip position" aria-valuemin="0" aria-valuemax="136" aria-valuenow="0" aria-valuetext="0:00 of 2:16"><i id="fill"></i></div>
+        <label class="vol"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/></svg><span class="sr-only">Volume</span><input type="range" min="0" max="100" value="70"></label>
+      </div>
+      <button class="ibtn flag" type="button" aria-label="Report this clip" data-toast="Report isn’t part of this prototype."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" stroke-linejoin="round"/></svg></button>
+      <button class="ibtn skip" type="button" aria-label="Skip this clip" data-toast="Skip isn’t part of this prototype."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l6 6-6 6M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+
+    <div id="work">
+      <div class="instr"><span class="dot" aria-hidden="true"></span><span>*Tag words, phrases and sentences in <b>English</b> or <b>Spanish</b></span></div>
+      <div class="stage" id="stage">
+        <div class="transcript" id="transcript" tabindex="0" role="group" aria-roledescription="transcript" aria-label="Transcript. Use left and right arrows to move between words, Shift with arrows to select, 1 for English, 2 for Spanish, Delete to remove a tag, Enter for the tag menu." aria-describedby="status"></div>
+        <div class="pop" id="pop" role="dialog" aria-label="Select a tag" hidden>
+          <div class="pop-top"><svg width="14" height="10" viewBox="0 0 14 10" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.3"/><circle cx="7" cy="2" r="1.3"/><circle cx="12" cy="2" r="1.3"/><circle cx="2" cy="8" r="1.3"/><circle cx="7" cy="8" r="1.3"/><circle cx="12" cy="8" r="1.3"/></svg>
+            <button class="x" id="popClose" type="button" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6" stroke-linecap="round"/></svg></button></div>
+          <p>Select a tag</p>
+          <div class="pills"><button class="pill en" type="button" data-tag="en" aria-pressed="false">English</button><button class="pill es" type="button" data-tag="es" aria-pressed="false">Spanish</button></div>
+          <button class="remove" id="remove" type="button" hidden>Remove tag</button>
+        </div>
+        <div class="key" aria-hidden="true"><span>English <i style="background:var(--en)"></i></span><span>Spanish <i style="background:var(--es)"></i></span></div>
+      </div>
+      <div class="foot">
+        <label class="agree"><input type="checkbox" id="agree"> I agree to Common Voice Terms and Privacy</label>
+        <div class="submit-wrap"><span class="hint" id="hint">Tag at least one phrase.</span><button class="submit" id="submit" type="button" aria-disabled="true" aria-describedby="hint">SUBMIT</button></div>
+      </div>
+    </div>
+
+    <section class="done" id="done" hidden tabindex="-1" aria-labelledby="doneH">
+      <h2 id="doneH"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1a7f4b" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Thanks! Your tags were submitted.</h2>
+      <div class="counts" id="counts"></div>
+      <div class="transcript" id="doneText" aria-label="Your tagged transcript"></div>
+      <button class="again" id="again" type="button">Tag another clip</button>
+    </section>
+  </main>
+
+  <div class="below">
+    <button class="pillbtn req" type="button" data-toast="In the live site this opens a form to request a new language."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" stroke-linejoin="round"/><path d="M12 8v5M9.5 10.5h5" stroke-linecap="round"/></svg><span>Request New Language</span></button>
+    <button class="pillbtn round" id="kbBtn" type="button" aria-label="Keyboard shortcuts" aria-expanded="false" aria-controls="keys"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8" stroke-linecap="round"/></svg></button>
+  </div>
+</div>
+
+<div class="keys" id="keys" role="dialog" aria-label="Keyboard shortcuts" hidden>
+  <h2>Keyboard shortcuts</h2>
+  <dl>
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Move between words</dd>
+    <dt><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd></dt><dd>Select a phrase</dd>
+    <dt><kbd>1</kbd></dt><dd>Tag as English</dd>
+    <dt><kbd>2</kbd></dt><dd>Tag as Spanish</dd>
+    <dt><kbd>Delete</kbd></dt><dd>Remove a tag</dd>
+    <dt><kbd>Enter</kbd></dt><dd>Open the tag menu</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Close the menu</dd>
+    <dt><kbd>Space</kbd></dt><dd>Play or pause (on the play button)</dd>
+  </dl>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<p class="sr-only" id="status" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  var TEXT = 'El sol brilla intensamente en el blue sky mientras los birds cantan con alegría creando una melody que resuena en el air. A veces, solo necesitamos savor the little cosas como el soft whisper del viento entre las leaves.';
+  var words = TEXT.split(' ');
+  var NAME = { en:'English', es:'Spanish' };
+  var tags = [], sel = null, anchor = null, caret = 0, dragging = false, moved = false;
+  var $ = function (id) { return document.getElementById(id); };
+  var tx = $('transcript'), pop = $('pop'), stage = $('stage'), status = $('status');
+
+  function reset() { tags = words.map(function () { return null; }); sel = null; anchor = null; caret = 0; }
+  function say(m) { status.textContent = ''; setTimeout(function () { status.textContent = m; }, 30); }
+  var tt;
+  function toast(m) { var t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(function () { t.hidden = true; }, 2600); }
+  function inSel(i) { return sel && i >= sel[0] && i <= sel[1]; }
+  function phrase(a, b) { return words.slice(a, b + 1).join(' ').replace(/[.,]$/, ''); }
+
+  function html(target, interactive) {
+    var out = '';
+    words.forEach(function (w, i) {
+      var t = tags[i], cls = 'w';
+      if (t) { cls += ' t-' + t; if (tags[i - 1] !== t) cls += ' first'; if (tags[i + 1] !== t) cls += ' last'; }
+      if (interactive && inSel(i)) cls += ' sel';
+      if (interactive && i === caret) cls += ' caret';
+      out += '<span class="' + cls + '" data-i="' + i + '">' + w + '</span>';
+      if (i < words.length - 1) {
+        var sc = 'sp';
+        if (t && tags[i + 1] === t) sc += ' t-' + t;
+        if (interactive && inSel(i) && inSel(i + 1)) sc += ' sel';
+        out += '<span class="' + sc + '"> </span>';
+      }
+    });
+    target.innerHTML = out;
+  }
+  function render() { html(tx, true); updateSubmit(); }
+
+  function updateSubmit() {
+    var n = tags.filter(Boolean).length, ok = n > 0 && $('agree').checked;
+    $('submit').setAttribute('aria-disabled', ok ? 'false' : 'true');
+    $('hint').textContent = n === 0 ? 'Tag at least one phrase.' : (!$('agree').checked ? 'Agree to the terms to submit.' : '');
+  }
+
+  // Select the whole run of same-tagged words around i
+  function runAt(i) { var t = tags[i], a = i, b = i; while (a > 0 && tags[a - 1] === t) a--; while (b < words.length - 1 && tags[b + 1] === t) b++; return [a, b]; }
+
+  function openPop() {
+    if (!sel) return;
+    var first = tx.querySelector('[data-i="' + sel[0] + '"]'), last = tx.querySelector('[data-i="' + sel[1] + '"]');
+    var sr = stage.getBoundingClientRect(), fr = first.getBoundingClientRect(), lr = last.getBoundingClientRect();
+    var left = fr.left - sr.left - 4, top = lr.bottom - sr.top + 6;
+    left = Math.max(8, Math.min(left, stage.clientWidth - 240));
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    var cur = tags.slice(sel[0], sel[1] + 1), any = cur.some(Boolean), same = cur.every(function (t) { return t && t === cur[0]; });
+    pop.querySelectorAll('.pill').forEach(function (p) { p.setAttribute('aria-pressed', same && p.dataset.tag === cur[0] ? 'true' : 'false'); });
+    $('remove').hidden = !any;
+    pop.hidden = false;
+  }
+  function closePop(focusText) { pop.hidden = true; if (focusText) tx.focus(); }
+
+  function apply(t) {
+    var range = sel || [caret, caret];
+    for (var i = range[0]; i <= range[1]; i++) tags[i] = t;
+    var p = phrase(range[0], range[1]);
+    say(t ? '“' + p + '” tagged ' + NAME[t] + '.' : 'Tag removed from “' + p + '”.');
+    caret = range[1]; sel = null; anchor = null; closePop(false); render();
+  }
+
+  // Pointer: press, drag across words, release. Click a tagged word to select its whole phrase.
+  function wordAt(x, y) { var el = document.elementFromPoint(x, y); el = el && el.closest ? el.closest('.w') : null; return el && tx.contains(el) ? +el.dataset.i : null; }
+  // Mouse: drag across words. Touch and pen: tap a word, then tap another word to extend the phrase.
+  var pending = false, extendable = false;
+  tx.addEventListener('pointerdown', function (e) {
+    var i = wordAt(e.clientX, e.clientY);
+    if (i === null) { sel = null; extendable = false; closePop(false); render(); return; }
+    var touch = e.pointerType !== 'mouse';
+    if ((e.shiftKey || (touch && extendable && !pop.hidden)) && anchor !== null) {
+      sel = [Math.min(anchor, i), Math.max(anchor, i)]; moved = true;
+    } else {
+      anchor = i; sel = [i, i]; moved = false; extendable = touch && !tags[i];
+    }
+    caret = i; dragging = !touch; pending = true; closePop(false); render();
+  });
+  tx.addEventListener('pointermove', function (e) {
+    if (!dragging) return; var i = wordAt(e.clientX, e.clientY); if (i === null) return;
+    if (i !== anchor) moved = true; caret = i; sel = [Math.min(anchor, i), Math.max(anchor, i)]; render();
+  });
+  document.addEventListener('pointerup', function () {
+    dragging = false; if (!pending || !sel) return; pending = false;
+    if (!moved && tags[sel[0]]) sel = runAt(sel[0]);
+    render(); openPop();
+    say(sel[0] === sel[1] ? '“' + words[sel[0]] + '” selected.' : (sel[1] - sel[0] + 1) + ' words selected.');
+  });
+
+  // Keyboard on the transcript
+  tx.addEventListener('keydown', function (e) {
+    var k = e.key, n = words.length;
+    if (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Home' || k === 'End') {
+      e.preventDefault();
+      var next = k === 'ArrowRight' ? Math.min(n - 1, caret + 1) : k === 'ArrowLeft' ? Math.max(0, caret - 1) : k === 'Home' ? 0 : n - 1;
+      if (e.shiftKey) { if (anchor === null) anchor = caret; sel = [Math.min(anchor, next), Math.max(anchor, next)]; }
+      else { anchor = null; sel = null; }
+      caret = next; closePop(false); render();
+      say(sel ? '“' + phrase(sel[0], sel[1]) + '” selected.' : words[caret] + (tags[caret] ? ', tagged ' + NAME[tags[caret]] : ''));
+    } else if (k === '1' || k === '2') { e.preventDefault(); apply(k === '1' ? 'en' : 'es'); }
+    else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if (!sel && tags[caret]) sel = runAt(caret); if (sel) apply(null); }
+    else if (k === 'Enter' || k === ' ') { e.preventDefault(); if (!sel) sel = tags[caret] ? runAt(caret) : [caret, caret]; render(); openPop(); pop.querySelector('.pill').focus(); }
+    else if (k === 'Escape') { sel = null; anchor = null; closePop(false); render(); }
+  });
+  tx.addEventListener('focus', function () { render(); });
+
+  // Popup
+  pop.addEventListener('click', function (e) { var b = e.target.closest('.pill'); if (b) { apply(b.dataset.tag); tx.focus(); } });
+  pop.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  $('remove').addEventListener('click', function () { apply(null); tx.focus(); });
+  $('popClose').addEventListener('click', function () { sel = null; closePop(true); render(); });
+  document.addEventListener('keydown', function (e) {
+    if (pop.hidden) { if (e.key === 'Escape' && !$('keys').hidden) toggleKeys(false); return; }
+    if (e.target === tx) return;
+    if (e.key === 'Escape') { sel = null; closePop(true); render(); }
+    else if (e.key === '1' || e.key === '2') { e.preventDefault(); apply(e.key === '1' ? 'en' : 'es'); tx.focus(); }
+  });
+  document.addEventListener('pointerdown', function (e) { if (!pop.hidden && !pop.contains(e.target) && !tx.contains(e.target)) { sel = null; closePop(false); render(); } });
+
+  // Submit and done
+  $('agree').addEventListener('change', updateSubmit);
+  $('submit').addEventListener('click', function () {
+    if ($('submit').getAttribute('aria-disabled') === 'true') { toast($('hint').textContent); return; }
+    var en = tags.filter(function (t) { return t === 'en'; }).length, es = tags.filter(function (t) { return t === 'es'; }).length;
+    $('counts').innerHTML = '<span><b>' + en + '</b> words in English</span><span><b>' + es + '</b> words in Spanish</span><span><b>' + (words.length - en - es) + '</b> untagged</span>';
+    html($('doneText'), false);
+    $('work').hidden = true; $('done').hidden = false; $('done').focus(); pause();
+  });
+  $('again').addEventListener('click', function () { reset(); $('agree').checked = false; $('done').hidden = true; $('work').hidden = false; pos = 0; draw(); render(); tx.focus(); });
+
+  // Simulated player
+  var LEN = 136, pos = 0, timer = null;
+  function fmt(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+  function draw() { $('fill').style.width = (pos / LEN * 100) + '%'; $('cur').textContent = fmt(pos); $('left').textContent = '-' + fmt(LEN - pos); var b = $('bar'); b.setAttribute('aria-valuenow', Math.round(pos)); b.setAttribute('aria-valuetext', fmt(pos) + ' of ' + fmt(LEN)); }
+  function icon(playing) { $('playIcon').innerHTML = playing ? '<rect x="7" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none"/>' : '<path d="M8 5l11 7-11 7z" stroke-linejoin="round"/>'; }
+  function pause() { clearInterval(timer); timer = null; $('play').setAttribute('aria-pressed', 'false'); $('play').setAttribute('aria-label', 'Play clip'); icon(false); }
+  function play() { if (pos >= LEN) pos = 0; timer = setInterval(function () { pos = Math.min(LEN, pos + .25); draw(); if (pos >= LEN) pause(); }, 250); $('play').setAttribute('aria-pressed', 'true'); $('play').setAttribute('aria-label', 'Pause clip'); icon(true); }
+  $('play').addEventListener('click', function () { timer ? pause() : play(); });
+  $('back5').addEventListener('click', function () { pos = Math.max(0, pos - 5); draw(); });
+  $('fwd5').addEventListener('click', function () { pos = Math.min(LEN, pos + 5); draw(); });
+  $('bar').addEventListener('click', function (e) { var r = this.getBoundingClientRect(); pos = Math.max(0, Math.min(LEN, (e.clientX - r.left) / r.width * LEN)); draw(); });
+  $('bar').addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') { pos = Math.min(LEN, pos + 5); draw(); e.preventDefault(); } if (e.key === 'ArrowLeft') { pos = Math.max(0, pos - 5); draw(); e.preventDefault(); } });
+
+  // Guidelines, shortcuts and placeholder buttons
+  $('guideBtn').addEventListener('click', function () { var o = this.getAttribute('aria-expanded') === 'true'; this.setAttribute('aria-expanded', o ? 'false' : 'true'); $('guideBody').hidden = o; });
+  function toggleKeys(open) { $('keys').hidden = !open; $('kbBtn').setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  $('kbBtn').addEventListener('click', function () { toggleKeys($('keys').hidden); });
+  document.querySelectorAll('[data-toast]').forEach(function (b) { b.addEventListener('click', function () { toast(b.dataset.toast); }); });
+  if (matchMedia('(max-width: 860px)').matches) { $('guideBtn').setAttribute('aria-expanded', 'false'); $('guideBody').hidden = true; }
+
+  reset(); draw(); render();
+})();
+</script>
+</body>
+</html>
