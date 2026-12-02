@@ -22,6 +22,8 @@ button { font:inherit; color:inherit; cursor:pointer; }
 :focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
+.back { position:fixed; top:10px; left:12px; z-index:30; display:inline-flex; align-items:center; gap:6px; font-size:13px; color:#1d1d1d; background:#fff; border:1px solid var(--line); border-radius:999px; padding:6px 12px; text-decoration:none; }
+.back[hidden] { display:none; }
 .badge { position:fixed; top:10px; right:12px; z-index:30; font-size:12px; color:var(--muted); background:rgba(255,255,255,.92); border:1px solid var(--line); border-radius:999px; padding:3px 10px; }
 .app { display:grid; grid-template-columns:264px minmax(0, 1fr); gap:28px; padding:52px 24px 24px; max-width:1220px; margin:0 auto; align-items:start; }
 
@@ -141,6 +143,7 @@ button { font:inherit; color:inherit; cursor:pointer; }
 </style>
 </head>
 <body>
+<a class="back" id="backLink" href="../common-voice.html#final-tagging" hidden><span aria-hidden="true">✕</span> Close prototype</a>
 <p class="badge">Prototype · audio is simulated · nothing is saved</p>
 
 <div class="app">
@@ -333,7 +336,7 @@ button { font:inherit; color:inherit; cursor:pointer; }
     } else if (k === '1' || k === '2') { e.preventDefault(); apply(k === '1' ? 'en' : 'es'); }
     else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if (!sel && tags[caret]) sel = runAt(caret); if (sel) apply(null); }
     else if (k === 'Enter' || k === ' ') { e.preventDefault(); if (!sel) sel = tags[caret] ? runAt(caret) : [caret, caret]; render(); openPop(); pop.querySelector('.pill').focus(); }
-    else if (k === 'Escape') { sel = null; anchor = null; closePop(false); render(); }
+    else if (k === 'Escape') { if (sel) { e.stopPropagation(); } sel = null; anchor = null; closePop(false); render(); }
   });
   tx.addEventListener('focus', function () { render(); });
 
@@ -343,7 +346,12 @@ button { font:inherit; color:inherit; cursor:pointer; }
   $('remove').addEventListener('click', function () { apply(null); tx.focus(); });
   $('popClose').addEventListener('click', function () { sel = null; closePop(true); render(); });
   document.addEventListener('keydown', function (e) {
-    if (pop.hidden) { if (e.key === 'Escape' && !$('keys').hidden) toggleKeys(false); return; }
+    if (pop.hidden) {
+      if (e.key !== 'Escape') return;
+      if (!$('keys').hidden) { toggleKeys(false); return; }
+      if (embedded) parent.postMessage('close-viewer', '*'); // close the portfolio's viewer
+      return;
+    }
     if (e.target === tx) return;
     if (e.key === 'Escape') { sel = null; closePop(true); render(); }
     else if (e.key === '1' || e.key === '2') { e.preventDefault(); apply(e.key === '1' ? 'en' : 'es'); tx.focus(); }
@@ -381,6 +389,8 @@ button { font:inherit; color:inherit; cursor:pointer; }
   document.querySelectorAll('[data-toast]').forEach(function (b) { b.addEventListener('click', function () { toast(b.dataset.toast); }); });
   if (matchMedia('(max-width: 860px)').matches) { $('guideBtn').setAttribute('aria-expanded', 'false'); $('guideBody').hidden = true; }
 
+  var embedded = window.parent !== window;
+  if (!embedded) $('backLink').hidden = false;
   reset(); draw(); render();
 })();
 </script>
